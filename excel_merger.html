@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>셀워크 · 엑셀 파일 병합기</title>
+<link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --bg:#F6F7F4;
+    --surface:#FFFFFF;
+    --ink:#16211D;
+    --muted:#66756D;
+    --line:#DCE3DD;
+    --accent:#2D6A4F;
+    --accent-soft:#E4F0EA;
+    --accent-2:#E0791B;
+    --accent-2-soft:#FBEADA;
+    --danger:#B3413A;
+    --radius:10px;
+    --mono:'JetBrains Mono', ui-monospace, monospace;
+    --sans:'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    font-family:var(--sans);
+    background:var(--bg);
+    color:var(--ink);
+    -webkit-font-smoothing:antialiased;
+    background-image:linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+    background-size:64px 64px;
+    background-position:-1px -1px;
+  }
+  ::selection{background:var(--accent-soft);}
+
+  header.top{
+    padding:24px 36px 20px;
+    border-bottom:1px solid var(--line);
+    background:var(--surface);
+    display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:14px;
+  }
+  .brand{display:flex; align-items:baseline; gap:12px;}
+  .brand .mark{
+    font-family:var(--mono); font-size:12px; letter-spacing:.08em; color:var(--accent);
+    background:var(--accent-soft); border:1px solid var(--accent); border-radius:4px; padding:3px 7px;
+  }
+  .brand h1{font-size:21px; margin:0; font-weight:700; letter-spacing:-0.01em;}
+  header.top p{margin:4px 0 0; color:var(--muted); font-size:13.5px;}
+
+  .downloadBtn{
+    font-family:var(--sans); font-weight:700; font-size:14px;
+    background:var(--accent); color:#fff; border:none; border-radius:8px;
+    padding:12px 22px; cursor:pointer; display:flex; align-items:center; gap:8px;
+    box-shadow:0 2px 0 #1F4E39;
+    transition:.1s;
+  }
+  .downloadBtn:active{transform:translateY(1px); box-shadow:0 1px 0 #1F4E39;}
+  .downloadBtn:disabled{background:#C7CDC8; box-shadow:none; cursor:not-allowed;}
+  .downloadBtn .n{font-family:var(--mono); background:rgba(255,255,255,.25); border-radius:4px; padding:1px 6px; font-size:11.5px;}
+
+  .layout{
+    display:grid;
+    grid-template-columns:360px 1fr;
+    gap:22px;
+    padding:22px 36px 60px;
+    align-items:start;
+  }
+  @media (max-width:960px){ .layout{grid-template-columns:1fr;} }
+
+  .panel{
+    background:var(--surface);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:16px 16px 18px;
+  }
+  .panel + .panel{margin-top:16px;}
+  .panel h2{
+    font-size:12px; text-transform:uppercase; letter-spacing:.09em; color:var(--muted);
+    margin:0 0 12px; display:flex; align-items:center; gap:8px;
+  }
+  .panel h2 .num{ font-family:var(--mono); background:var(--ink); color:#fff; border-radius:3px; padding:1px 6px; font-size:10.5px; }
+
+  .uploadZone{
+    border:1.5px dashed var(--line); border-radius:8px; padding:22px 12px; text-align:center; cursor:pointer;
+    background:repeating-linear-gradient(-45deg, transparent, transparent 8px, #FAFBF9 8px, #FAFBF9 16px);
+    transition:.15s;
+  }
+  .uploadZone:hover, .uploadZone.drag{ border-color:var(--accent); background:var(--accent-soft); }
+  .uploadZone .ico{font-size:24px; display:block; margin-bottom:6px;}
+  .uploadZone .t1{font-size:13px; font-weight:600;}
+  .uploadZone .t2{font-size:11px; color:var(--muted); margin-top:2px;}
+  input[type=file]{display:none;}
+
+  .fileList{margin-top:14px; display:flex; flex-direction:column; gap:10px;}
+  .fileCard{ border:1px solid var(--line); border-radius:8px; overflow:hidden; background:#FCFDFB; }
+  .fileCard .fhead{
+    display:flex; align-items:center; justify-content:space-between; gap:6px;
+    padding:8px 10px; background:#F0F3EF; border-bottom:1px solid var(--line);
+  }
+  .fileCard .fhead .fname{ font-size:12px; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .fileCard .fhead .fmeta{ font-family:var(--mono); font-size:9.5px; color:var(--muted); white-space:nowrap; }
+  .fileCard .rmBtn{
+    border:none; background:none; color:var(--muted); cursor:pointer; font-size:14px; line-height:1; padding:2px 4px; flex:none;
+  }
+  .fileCard .rmBtn:hover{ color:var(--danger); }
+
+  .sheetTabs{ display:flex; gap:4px; padding:8px 8px 0; flex-wrap:wrap; }
+  .sheetTab{
+    font-family:var(--mono); font-size:10px; padding:4px 8px; border-radius:5px 5px 0 0;
+    background:#EEF1EC; color:var(--muted); cursor:pointer; border:1px solid var(--line); border-bottom:none;
+  }
+  .sheetTab.active{ background:var(--surface); color:var(--accent); font-weight:700; }
+
+  .chipList{ padding:10px; display:flex; flex-direction:column; gap:6px; max-height:260px; overflow-y:auto; }
+  .colChip{
+    border:1px solid var(--line); background:#fff; border-radius:7px; padding:7px 9px; cursor:grab;
+    transition:.1s;
+  }
+  .colChip:hover{ border-color:var(--accent); background:var(--accent-soft); }
+  .colChip.dragging{ opacity:.4; }
+  .colChip .cname{ font-size:12px; font-weight:700; display:flex; align-items:center; gap:6px; }
+  .colChip .cname .grip{ color:var(--line); font-size:11px; }
+  .colChip .sample{ font-family:var(--mono); font-size:10px; color:var(--muted); margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+  /* ------------- right side ------------- */
+  .dropzoneResult{
+    min-height:150px;
+    border:1.5px dashed var(--line);
+    border-radius:var(--radius);
+    background:var(--surface);
+    padding:10px;
+  }
+  .dropzoneResult.dragover{ border-color:var(--accent); background:var(--accent-soft); }
+  .dropzoneResult .placeholder{
+    color:var(--muted); font-size:13px; text-align:center; padding:40px 10px;
+  }
+  .resultList{ list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px; }
+  .resultItem{
+    display:flex; align-items:center; gap:10px;
+    border:1px solid var(--line); background:#FCFDFB; border-radius:8px; padding:8px 10px;
+    cursor:grab;
+  }
+  .resultItem.dragging{ opacity:.35; }
+  .resultItem .idx{ font-family:var(--mono); font-size:10px; color:var(--muted); width:20px; flex:none; }
+  .resultItem .grip{ color:var(--line); flex:none; }
+  .resultItem .src{ font-size:10px; color:var(--muted); font-family:var(--mono); flex:none; background:var(--accent-soft); color:var(--accent); border-radius:4px; padding:2px 6px; white-space:nowrap; }
+  .resultItem input.outName{
+    flex:1; min-width:0; border:1px solid transparent; background:transparent; font-size:13px; font-weight:600;
+    padding:4px 6px; border-radius:5px; font-family:var(--sans);
+  }
+  .resultItem input.outName:hover, .resultItem input.outName:focus{ border-color:var(--line); background:#fff; }
+  .resultItem .rmX{ border:none; background:none; color:var(--muted); cursor:pointer; font-size:15px; flex:none; }
+  .resultItem .rmX:hover{ color:var(--danger); }
+
+  .toolbarRow{ display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px; }
+  .toolbarRow .stat{ font-family:var(--mono); font-size:11.5px; color:var(--muted); }
+  .clearBtn{ font-family:var(--mono); font-size:10.5px; border:1px solid var(--line); background:#fff; border-radius:5px; padding:5px 9px; cursor:pointer; color:var(--muted); }
+  .clearBtn:hover{ border-color:var(--danger); color:var(--danger); }
+
+  .sectionTitle{ display:flex; align-items:center; gap:10px; margin:24px 0 10px; }
+  .sectionTitle h3{ font-size:14px; margin:0; font-weight:700; }
+  .sectionTitle .line{ flex:1; height:1px; background:var(--line); }
+  .sectionTitle .tag{ font-family:var(--mono); font-size:10px; color:var(--accent); background:var(--accent-soft); border-radius:3px; padding:2px 6px; }
+
+  table.previewTable{ width:100%; border-collapse:collapse; font-size:12px; }
+  table.previewTable th, table.previewTable td{ border:1px solid var(--line); padding:6px 9px; text-align:left; white-space:nowrap; }
+  table.previewTable thead th{ background:#F2F4F1; font-size:10px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); position:sticky; top:0; }
+  .tableScroll{ max-height:360px; overflow:auto; border-radius:8px; border:1px solid var(--line); }
+  .tableScroll table{ border:none; } .tableScroll th, .tableScroll td{ border-left:none; border-right:none; }
+  .colhead{ display:inline-block; font-family:var(--mono); font-size:9px; color:#fff; background:var(--ink); border-radius:3px; padding:0 5px; margin-right:6px; }
+
+  .empty{ background:var(--surface); border:1px dashed var(--line); border-radius:var(--radius); padding:70px 20px; text-align:center; color:var(--muted); }
+  .empty .ico{ font-size:34px; display:block; margin-bottom:8px; }
+  .empty b{ color:var(--ink); }
+
+  footer.foot{ text-align:center; color:var(--muted); font-size:11px; padding:20px; font-family:var(--mono); }
+
+  @media (prefers-reduced-motion: reduce){ *{ transition:none !important; } }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">
+    <span class="mark">XLS MERGE</span>
+    <div>
+      <h1>셀워크 엑셀 파일 병합기</h1>
+      <p>여러 엑셀 파일의 컬럼을 끌어다 놓아 원하는 구성의 새 파일을 만듭니다.</p>
+    </div>
+  </div>
+  <button class="downloadBtn" id="downloadBtn" disabled>
+    ⬇ 엑셀 다운로드 <span class="n" id="downloadCount">0개 컬럼</span>
+  </button>
+</header>
+
+<div class="layout">
+  <!-- ============ LEFT : upload + source columns ============ -->
+  <div>
+    <div class="panel">
+      <h2><span class="num">01</span> 엑셀 파일 업로드</h2>
+      <div class="uploadZone" id="uploadZone">
+        <span class="ico">📁</span>
+        <div class="t1">파일을 끌어다 놓거나 클릭하세요</div>
+        <div class="t2">.xlsx · .xls · .csv · 여러 개 선택 가능</div>
+        <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" multiple>
+      </div>
+      <div class="fileList" id="fileList"></div>
+    </div>
+  </div>
+
+  <!-- ============ RIGHT : result builder + preview ============ -->
+  <div>
+    <div class="panel">
+      <h2><span class="num">02</span> 결과 파일 구성 <span style="text-transform:none; font-weight:400; letter-spacing:0;">— 왼쪽 컬럼을 이곳으로 드래그하세요</span></h2>
+      <div class="toolbarRow">
+        <span class="stat" id="resultStat">0개 컬럼 · 0행</span>
+        <button class="clearBtn" id="clearBtn">전체 지우기</button>
+      </div>
+      <div class="dropzoneResult" id="dropzoneResult">
+        <div class="placeholder" id="resultPlaceholder">왼쪽에서 컬럼을 끌어다 놓으면 여기에 추가됩니다.<br>순서는 드래그로 바꿀 수 있고, 이름은 클릭해서 수정할 수 있어요.</div>
+        <ul class="resultList" id="resultList"></ul>
+      </div>
+    </div>
+
+    <div id="previewSection" style="display:none;">
+      <div class="sectionTitle"><h3>결과 미리보기</h3><span class="tag" id="previewTag">PREVIEW</span><div class="line"></div></div>
+      <div class="tableScroll"><table class="previewTable" id="previewTable"></table></div>
+    </div>
+    <div class="empty" id="emptyPreview">
+      <span class="ico">⇄</span>
+      컬럼을 추가하면 병합 결과 미리보기가 이곳에 표시됩니다.
+    </div>
+  </div>
+</div>
+
+<footer class="foot">모든 처리는 브라우저 안에서만 이뤄지며 파일은 외부로 전송되지 않습니다.</footer>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---------------------------------------------------------------
+  // State
+  // ---------------------------------------------------------------
+  // files[fileId] = { id, name, sheets:{ sheetName: {headers:[], rows:[...]} }, sheetNames:[], activeSheet }
+  const files = {};
+  let fileCounter = 0;
+
+  // resultColumns: [{ id, fileId, fileName, sheetName, colName, outName, data:[values] }]
+  let resultColumns = [];
+  let resultCounter = 0;
+
+  // ---------------------------------------------------------------
+  // Helpers
+  // ---------------------------------------------------------------
+  function escHtml(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+  function strWidth(s){
+    // visual width heuristic: Hangul/wide chars count ~1.8, others 1
+    let w = 0;
+    for(const ch of String(s)){
+      const code = ch.codePointAt(0);
+      const wide = (code >= 0xAC00 && code <= 0xD7A3) || (code >= 0x3130 && code <= 0x318F) || (code >= 0x1100 && code <= 0x11FF);
+      w += wide ? 1.9 : 1;
+    }
+    return w;
+  }
+
+  function sampleText(values){
+    const vals = values.filter(v => v !== null && v !== undefined && v !== '').slice(0,3).map(String);
+    let s = vals.join(', ');
+    if(s.length > 42) s = s.slice(0,42) + '…';
+    return s || '(빈 값)';
+  }
+
+  // ---------------------------------------------------------------
+  // File upload
+  // ---------------------------------------------------------------
+  const uploadZone = document.getElementById('uploadZone');
+  const fileInput = document.getElementById('fileInput');
+
+  uploadZone.addEventListener('click', () => fileInput.click());
+  uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag'); });
+  uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag'));
+  uploadZone.addEventListener('drop', e => {
+    e.preventDefault();
+    uploadZone.classList.remove('drag');
+    if(e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
+  });
+  fileInput.addEventListener('change', e => {
+    if(e.target.files.length) handleFiles(e.target.files);
+    fileInput.value = '';
+  });
+
+  function handleFiles(fileListObj){
+    Array.from(fileListObj).forEach(f => readOneFile(f));
+  }
+
+  function readOneFile(file){
+    const reader = new FileReader();
+    reader.onload = function(e){
+      try{
+        const data = new Uint8Array(e.target.result);
+        const wb = XLSX.read(data, {type:'array', codepage:65001});
+        const id = 'f' + (++fileCounter);
+        const sheets = {};
+        wb.SheetNames.forEach(sn => {
+          const ws = wb.Sheets[sn];
+          const json = XLSX.utils.sheet_to_json(ws, {defval:null, raw:true});
+          const headers = json.length ? Object.keys(json[0]) : (function(){
+            // sheet might have headers only / no data rows — fall back to reading first row via sheet_to_json header:1
+            const arr = XLSX.utils.sheet_to_json(ws, {header:1, raw:true});
+            return arr.length ? arr[0].map(String) : [];
+          })();
+          sheets[sn] = { headers, rows: json };
+        });
+        files[id] = { id, name: file.name, sheets, sheetNames: wb.SheetNames, activeSheet: wb.SheetNames[0] };
+        renderFileList();
+      }catch(err){
+        console.error(err);
+        alert('"' + file.name + '" 파일을 읽는 중 오류가 발생했습니다: ' + err.message);
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
+  function removeFile(id){
+    delete files[id];
+    // also drop any result columns sourced from this file
+    resultColumns = resultColumns.filter(c => c.fileId !== id);
+    renderFileList();
+    renderResult();
+  }
+
+  // ---------------------------------------------------------------
+  // Render: left file/column list
+  // ---------------------------------------------------------------
+  function renderFileList(){
+    const wrap = document.getElementById('fileList');
+    const ids = Object.keys(files);
+    if(!ids.length){ wrap.innerHTML = ''; return; }
+
+    wrap.innerHTML = ids.map(id => {
+      const f = files[id];
+      const activeSheet = f.activeSheet;
+      const sheetData = f.sheets[activeSheet] || {headers:[], rows:[]};
+
+      const tabs = f.sheetNames.map(sn =>
+        '<div class="sheetTab'+(sn===activeSheet?' active':'')+'" data-file="'+id+'" data-sheet="'+escHtml(sn)+'">'+escHtml(sn)+' <span style="opacity:.6">('+(f.sheets[sn].rows.length)+')</span></div>'
+      ).join('');
+
+      const chips = sheetData.headers.map(col => {
+        const values = sheetData.rows.map(r => r[col]);
+        const payload = JSON.stringify({fileId:id, fileName:f.name, sheetName:activeSheet, colName:col});
+        return '<div class="colChip" draggable="true" data-payload=\'' + payload.replace(/'/g,"&#39;") + '\'>' +
+          '<div class="cname"><span class="grip">⠿</span>' + escHtml(col) + '</div>' +
+          '<div class="sample">' + escHtml(sampleText(values)) + '</div>' +
+        '</div>';
+      }).join('') || '<div style="font-size:11px; color:var(--muted); padding:6px 2px;">이 시트에는 컬럼이 없습니다.</div>';
+
+      return '<div class="fileCard">' +
+        '<div class="fhead">' +
+          '<span class="fname" title="'+escHtml(f.name)+'">'+escHtml(f.name)+'</span>' +
+          '<span class="fmeta">'+f.sheetNames.length+'시트</span>' +
+          '<button class="rmBtn" data-remove="'+id+'" title="파일 제거">✕</button>' +
+        '</div>' +
+        '<div class="sheetTabs">'+tabs+'</div>' +
+        '<div class="chipList">'+chips+'</div>' +
+      '</div>';
+    }).join('');
+
+    // sheet tab clicks
+    wrap.querySelectorAll('.sheetTab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        const fid = tab.dataset.file, sn = tab.dataset.sheet;
+        files[fid].activeSheet = sn;
+        renderFileList();
+      });
+    });
+    // remove file
+    wrap.querySelectorAll('[data-remove]').forEach(btn => {
+      btn.addEventListener('click', () => removeFile(btn.dataset.remove));
+    });
+    // drag start on chips
+    wrap.querySelectorAll('.colChip').forEach(chip => {
+      chip.addEventListener('dragstart', e => {
+        chip.classList.add('dragging');
+        e.dataTransfer.setData('application/x-colchip', chip.dataset.payload);
+        e.dataTransfer.effectAllowed = 'copy';
+      });
+      chip.addEventListener('dragend', () => chip.classList.remove('dragging'));
+    });
+  }
+
+  // ---------------------------------------------------------------
+  // Result dropzone: accept column chips, allow reordering
+  // ---------------------------------------------------------------
+  const dropzoneResult = document.getElementById('dropzoneResult');
+
+  dropzoneResult.addEventListener('dragover', e => {
+    e.preventDefault();
+    dropzoneResult.classList.add('dragover');
+  });
+  dropzoneResult.addEventListener('dragleave', e => {
+    if(e.target === dropzoneResult) dropzoneResult.classList.remove('dragover');
+  });
+  dropzoneResult.addEventListener('drop', e => {
+    e.preventDefault();
+    dropzoneResult.classList.remove('dragover');
+
+    const chipPayload = e.dataTransfer.getData('application/x-colchip');
+    if(chipPayload){
+      addResultColumn(JSON.parse(chipPayload));
+      return;
+    }
+    const reorderIdx = e.dataTransfer.getData('application/x-reorder');
+    if(reorderIdx !== ''){
+      // dropped on empty space of container -> move to end
+      moveResultColumn(parseInt(reorderIdx,10), resultColumns.length - 1);
+    }
+  });
+
+  function addResultColumn(payload){
+    const f = files[payload.fileId];
+    if(!f) return;
+    const sheet = f.sheets[payload.sheetName];
+    if(!sheet) return;
+    const data = sheet.rows.map(r => r[payload.colName]);
+
+    // avoid literal duplicate (same file+sheet+col) being added twice
+    const dup = resultColumns.some(c => c.fileId===payload.fileId && c.sheetName===payload.sheetName && c.colName===payload.colName);
+    if(dup) return;
+
+    let outName = payload.colName;
+    const usedNames = new Set(resultColumns.map(c => c.outName));
+    let n = 2;
+    while(usedNames.has(outName)){ outName = payload.colName + '_' + n; n++; }
+
+    resultColumns.push({
+      id: 'r' + (++resultCounter),
+      fileId: payload.fileId,
+      fileName: payload.fileName,
+      sheetName: payload.sheetName,
+      colName: payload.colName,
+      outName,
+      data
+    });
+    renderResult();
+  }
+
+  function removeResultColumn(id){
+    resultColumns = resultColumns.filter(c => c.id !== id);
+    renderResult();
+  }
+
+  function moveResultColumn(fromIdx, toIdx){
+    if(fromIdx === toIdx || fromIdx < 0 || toIdx < 0 || fromIdx>=resultColumns.length) return;
+    const [item] = resultColumns.splice(fromIdx, 1);
+    resultColumns.splice(toIdx, 0, item);
+    renderResult();
+  }
+
+  function renderResult(){
+    const list = document.getElementById('resultList');
+    const placeholder = document.getElementById('resultPlaceholder');
+    const stat = document.getElementById('resultStat');
+    const dlBtn = document.getElementById('downloadBtn');
+    const dlCount = document.getElementById('downloadCount');
+
+    placeholder.style.display = resultColumns.length ? 'none' : 'block';
+
+    list.innerHTML = resultColumns.map((c, i) =>
+      '<li class="resultItem" draggable="true" data-idx="'+i+'">' +
+        '<span class="idx">'+String(i+1).padStart(2,'0')+'</span>' +
+        '<span class="grip">⠿</span>' +
+        '<span class="src" title="'+escHtml(c.fileName+' · '+c.sheetName)+'">'+escHtml(c.sheetName)+'</span>' +
+        '<input class="outName" data-id="'+c.id+'" value="'+escHtml(c.outName)+'">' +
+        '<button class="rmX" data-rm="'+c.id+'" title="제거">✕</button>' +
+      '</li>'
+    ).join('');
+
+    const rowCount = resultColumns.reduce((m,c) => Math.max(m, c.data.length), 0);
+    stat.textContent = resultColumns.length + '개 컬럼 · ' + rowCount.toLocaleString('ko-KR') + '행';
+    dlCount.textContent = resultColumns.length + '개 컬럼';
+    dlBtn.disabled = resultColumns.length === 0;
+
+    // rename inputs
+    list.querySelectorAll('.outName').forEach(inp => {
+      inp.addEventListener('input', () => {
+        const item = resultColumns.find(c => c.id === inp.dataset.id);
+        if(item) item.outName = inp.value || item.colName;
+        renderPreview();
+        // keep count label in sync without full re-render (avoid losing focus)
+        document.getElementById('resultStat').textContent = resultColumns.length + '개 컬럼 · ' + rowCount.toLocaleString('ko-KR') + '행';
+      });
+    });
+    // remove buttons
+    list.querySelectorAll('[data-rm]').forEach(btn => {
+      btn.addEventListener('click', () => removeResultColumn(btn.dataset.rm));
+    });
+    // reorder drag handlers
+    list.querySelectorAll('.resultItem').forEach(li => {
+      li.addEventListener('dragstart', e => {
+        li.classList.add('dragging');
+        e.dataTransfer.setData('application/x-reorder', li.dataset.idx);
+        e.dataTransfer.effectAllowed = 'move';
+      });
+      li.addEventListener('dragend', () => li.classList.remove('dragging'));
+      li.addEventListener('dragover', e => { e.preventDefault(); });
+      li.addEventListener('drop', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        const fromIdx = e.dataTransfer.getData('application/x-reorder');
+        const chipPayload = e.dataTransfer.getData('application/x-colchip');
+        const toIdx = parseInt(li.dataset.idx, 10);
+        if(chipPayload){
+          addResultColumn(JSON.parse(chipPayload));
+        } else if(fromIdx !== ''){
+          moveResultColumn(parseInt(fromIdx,10), toIdx);
+        }
+      });
+    });
+
+    renderPreview();
+  }
+
+  document.getElementById('clearBtn').addEventListener('click', () => {
+    if(resultColumns.length && !confirm('결과 컬럼 구성을 모두 지울까요?')) return;
+    resultColumns = [];
+    renderResult();
+  });
+
+  // ---------------------------------------------------------------
+  // Preview table
+  // ---------------------------------------------------------------
+  function buildMergedRows(limit){
+    const rowCount = resultColumns.reduce((m,c) => Math.max(m, c.data.length), 0);
+    const n = limit ? Math.min(limit, rowCount) : rowCount;
+    const rows = [];
+    for(let i=0;i<n;i++){
+      const row = {};
+      resultColumns.forEach(c => { row[c.outName] = c.data[i] !== undefined ? c.data[i] : null; });
+      rows.push(row);
+    }
+    return {rows, rowCount};
+  }
+
+  function renderPreview(){
+    const previewSection = document.getElementById('previewSection');
+    const emptyPreview = document.getElementById('emptyPreview');
+    if(!resultColumns.length){
+      previewSection.style.display = 'none';
+      emptyPreview.style.display = 'block';
+      return;
+    }
+    previewSection.style.display = 'block';
+    emptyPreview.style.display = 'none';
+
+    const {rows, rowCount} = buildMergedRows(20);
+    document.getElementById('previewTag').textContent = '상위 ' + rows.length + ' / ' + rowCount.toLocaleString('ko-KR') + '행';
+
+    const cols = resultColumns.map(c => c.outName);
+    const letters = cols.map((_,i) => spreadsheetCol(i));
+    let html = '<thead><tr>' + letters.map((l,i) => '<th><span class="colhead">'+l+'</span>'+escHtml(cols[i])+'</th>').join('') + '</tr></thead><tbody>';
+    rows.forEach(r => {
+      html += '<tr>' + cols.map(c => {
+        const v = r[c];
+        return '<td>' + (v===null||v===undefined||v==='' ? '<span style="color:#C7CDC8">—</span>' : escHtml(v)) + '</td>';
+      }).join('') + '</tr>';
+    });
+    html += '</tbody>';
+    document.getElementById('previewTable').innerHTML = html;
+  }
+
+  function spreadsheetCol(i){
+    let s = ''; i += 1;
+    while(i > 0){ const rem = (i - 1) % 26; s = String.fromCharCode(65 + rem) + s; i = Math.floor((i - 1) / 26); }
+    return s;
+  }
+
+  // ---------------------------------------------------------------
+  // Download final workbook
+  // ---------------------------------------------------------------
+  document.getElementById('downloadBtn').addEventListener('click', () => {
+    if(!resultColumns.length) return;
+    const {rows, rowCount} = buildMergedRows(null);
+    const cols = resultColumns.map(c => c.outName);
+
+    // build array-of-arrays to control exact header text/order and duplicate-safe names
+    const aoa = [cols];
+    rows.forEach(r => aoa.push(cols.map(c => (r[c] === null || r[c] === undefined) ? '' : r[c])));
+
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+
+    // auto column width based on header + all data content
+    ws['!cols'] = cols.map((c, ci) => {
+      let maxW = strWidth(c);
+      for(let ri=1; ri<aoa.length; ri++){
+        const val = aoa[ri][ci];
+        if(val !== '' && val !== null && val !== undefined){
+          const w = strWidth(String(val));
+          if(w > maxW) maxW = w;
+        }
+      }
+      return { wch: Math.min(Math.max(maxW + 3, 8), 60) };
+    });
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, '병합결과');
+
+    const stamp = new Date().toISOString().slice(0,10);
+    XLSX.writeFile(wb, '병합_엑셀_' + stamp + '.xlsx', {bookType:'xlsx', compression:true});
+  });
+
+})();
+</script>
+</body>
+</html>
